@@ -1,0 +1,42 @@
+name: Build APK from ZIP
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ekstrak ZIP
+        run: |
+          ZIP=$(ls *.zip | head -n 1)
+          [ -n "$ZIP" ] || { echo "Tidak ada file .zip di root repo"; exit 1; }
+          echo "Mengekstrak $ZIP"
+          mkdir -p src_extracted
+          unzip -q -o "$ZIP" -d src_extracted
+          SETTINGS=$(find src_extracted -name settings.gradle -not -path "*/node_modules/*" | head -n 1)
+          [ -n "$SETTINGS" ] || { echo "settings.gradle tidak ditemukan di dalam zip"; exit 1; }
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Proyek ada di $PROJECT_DIR"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Build
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CCBlur
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
+          
