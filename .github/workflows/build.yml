@@ -1,4 +1,4 @@
-name: Build APK (gabung ke CC)
+name: Build APK dari ZIP
 on:
   push:
   workflow_dispatch:
@@ -9,14 +9,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Ekstrak ZIP modul blur
+      - name: Ekstrak ZIP
         run: |
           ZIP=$(ls *.zip | head -n 1)
           [ -n "$ZIP" ] || { echo "Tidak ada file .zip di root repo"; exit 1; }
+          echo "Mengekstrak $ZIP"
           mkdir -p src_extracted
           unzip -q -o "$ZIP" -d src_extracted
           SETTINGS=$(find src_extracted -name settings.gradle | head -n 1)
-          [ -n "$SETTINGS" ] || { echo "settings.gradle tidak ada di zip"; exit 1; }
+          [ -n "$SETTINGS" ] || { echo "settings.gradle tidak ada di dalam zip"; exit 1; }
           echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
@@ -28,48 +29,12 @@ jobs:
         with:
           gradle-version: 8.7
 
-      - name: Build modul blur
+      - name: Build
         working-directory: ${{ env.PROJECT_DIR }}
         run: gradle assembleRelease --no-daemon
 
-      - name: Gabungkan ke APK control center
-        run: |
-          set -e
-          ORIG=$(ls *.apk | head -n 1)
-          [ -n "$ORIG" ] || { echo "Taruh APK control center asli di root repo"; exit 1; }
-          echo "APK asli: $ORIG"
-
-          BLUR_APK=$(ls $PROJECT_DIR/app/build/outputs/apk/release/*.apk | head -n 1)
-          mkdir -p work && cd work
-          cp "../$ORIG" merged.apk
-
-          # ambil dex modul blur
-          unzip -o -q "../$BLUR_APK" classes.dex -d blur
-          cp blur/classes.dex classes3.dex
-
-          # daftarkan entry baru di xposed_init
-          unzip -o -q merged.apk assets/xposed_init -d xi
-          [ -n "$(tail -c1 xi/assets/xposed_init)" ] && echo >> xi/assets/xposed_init
-          echo "dev.ccblur.Entry" >> xi/assets/xposed_init
-          cat xi/assets/xposed_init
-
-          # hapus tanda tangan lama, tambah dex + xposed_init baru
-          zip -q -d merged.apk 'META-INF/*' || true
-          zip -q merged.apk classes3.dex
-          (cd xi && zip -q ../merged.apk assets/xposed_init)
-
-          # align + tanda tangan ulang
-          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
-          $BT/zipalign -p -f 4 merged.apk aligned.apk
-          keytool -genkeypair -keystore ks.jks -storepass android -keypass android \
-            -alias key -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=CCBlur"
-          $BT/apksigner sign --ks ks.jks --ks-pass pass:android --key-pass pass:android \
-            --v1-signing-enabled true --v2-signing-enabled true \
-            --out ../ControlCenter-Blur.apk aligned.apk
-          $BT/apksigner verify ../ControlCenter-Blur.apk
-
       - uses: actions/upload-artifact@v4
         with:
-          name: ControlCenter-Blur
-          path: ControlCenter-Blur.apk
+          name: BlurLess
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
           
