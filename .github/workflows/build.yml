@@ -1,38 +1,52 @@
-name: Build APK from ZIP
+name: Build LiveBlurHiOS APK
+
 on:
   push:
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Ekstrak zip
+      - name: Ekstrak LiveBlurHiOS.zip
         run: |
-          ZIP=$(ls *.zip | head -n 1)
-          echo "Zip: $ZIP"
-          mkdir -p src
-          unzip -q "$ZIP" -d src
-          DIR=$(dirname "$(find src -name settings.gradle.kts | head -n 1)")
-          echo "Project: $DIR"
-          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          ZIP=$(find . -maxdepth 2 -iname 'LiveBlurHiOS*.zip' | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "LiveBlurHiOS.zip tidak ditemukan di repo"; exit 1
+          fi
+          echo "Ekstrak: $ZIP"
+          mkdir -p src_build
+          unzip -q -o "$ZIP" -d src_build
+          # cari folder yang berisi settings.gradle
+          PROJ=$(dirname "$(find src_build -name settings.gradle | head -n 1)")
+          echo "PROJECT_DIR=$PROJ" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-java@v4
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
 
-      - name: Build debug APK
+      - name: Build APK
         working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle :app:assembleDebug --no-daemon
+        run: gradle assembleRelease --no-daemon --stacktrace
 
-      - uses: actions/upload-artifact@v4
+      - name: Rename APK
+        run: |
+          mkdir -p dist
+          cp "$PROJECT_DIR"/app/build/outputs/apk/release/*.apk dist/LiveBlurHiOS.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
-          name: LiveBlurHiOS-debug
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          name: LiveBlurHiOS-apk
+          path: dist/LiveBlurHiOS.apk
           
