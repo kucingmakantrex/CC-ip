@@ -1,18 +1,21 @@
-name: Build APK
+name: Build
+
 on:
   push:
   workflow_dispatch:
-    inputs:
-      zip_name:
-        description: "Nama file zip proyek (kosong = zip terbaru di root repo)"
-        required: false
-        default: ""
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Ekstrak TOSQSBlur.zip
+        run: |
+          unzip -q TOSQSBlur.zip -d extracted
+          PROJ=$(dirname "$(find extracted -name settings.gradle.kts | head -n 1)")
+          echo "PROJ=$PROJ" >> "$GITHUB_ENV"
+          echo "Project ditemukan di: $PROJ"
 
       - uses: actions/setup-java@v4
         with:
@@ -21,39 +24,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.9
+          gradle-version: "8.9"
 
-      - name: Ekstrak zip proyek
-        run: |
-          ZIP="${{ github.event.inputs.zip_name }}"
-          if [ -z "$ZIP" ]; then
-            ZIP=$(ls -t *.zip 2>/dev/null | head -n1)
-          fi
-          if [ -z "$ZIP" ] || [ ! -f "$ZIP" ]; then
-            echo "Tidak ada file .zip di root repo. Upload LiveBlurHiOS.zip ke root repo."
-            exit 1
-          fi
-          echo "Zip yang dipakai: $ZIP"
-          rm -rf src_build
-          mkdir -p src_build
-          unzip -q -o "$ZIP" -d src_build
-          # cari folder proyek (yang berisi settings.gradle), dengan atau tanpa folder pembungkus
-          SETTINGS=$(find src_build -name settings.gradle -not -path '*/.git/*' | head -n1)
-          if [ -z "$SETTINGS" ]; then
-            echo "settings.gradle tidak ditemukan di dalam zip."
-            exit 1
-          fi
-          PROJ=$(dirname "$SETTINGS")
-          echo "Folder proyek: $PROJ"
-          echo "PROJ=$PROJ" >> "$GITHUB_ENV"
-
-      - name: Build release
+      - name: Build debug APK
         working-directory: ${{ env.PROJ }}
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: gradle assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
-          name: LiveBlurHiOS-apk
-          path: ${{ env.PROJ }}/app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          
+          name: TOSQSBlur-debug
+          path: ${{ env.PROJ }}/app/build/outputs/apk/debug/*.apk
