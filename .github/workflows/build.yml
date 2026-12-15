@@ -1,24 +1,22 @@
-name: Build APK dari ZIP
+name: Build APK from ZIP
 on:
   push:
   workflow_dispatch:
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Ekstrak ZIP
+      - name: Ekstrak zip
         run: |
           ZIP=$(ls *.zip | head -n 1)
-          [ -n "$ZIP" ] || { echo "Tidak ada file .zip di root repo"; exit 1; }
-          echo "Mengekstrak $ZIP"
-          mkdir -p src_extracted
-          unzip -q -o "$ZIP" -d src_extracted
-          SETTINGS=$(find src_extracted -name settings.gradle | head -n 1)
-          [ -n "$SETTINGS" ] || { echo "settings.gradle tidak ada di dalam zip"; exit 1; }
-          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+          echo "Zip: $ZIP"
+          mkdir -p src
+          unzip -q "$ZIP" -d src
+          DIR=$(dirname "$(find src -name settings.gradle.kts | head -n 1)")
+          echo "Project: $DIR"
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
@@ -27,14 +25,14 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.7
+          gradle-version: 8.9
 
-      - name: Build
+      - name: Build debug APK
         working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle assembleRelease --no-daemon
+        run: gradle :app:assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
-          name: BlurLess
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
+          name: LiveBlurHiOS-debug
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
           
